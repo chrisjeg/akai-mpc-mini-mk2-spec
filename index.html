@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>APC Mini MK2 MIDI Tester</title>
+<style>
+:root {
+  --bg: #0f0f0f;
+  --s1: #1c1c1c;
+  --s2: #242424;
+  --bd: #363636;
+  --tx: #d0d0d0;
+  --dim: #555;
+  --acc: #e8570a;
+  --acc2: #f09000;
+  --pad: 44px;
+  --gap: 4px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  color: var(--tx);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, monospace;
+  font-size: 12px;
+  padding: 16px;
+}
+h1 { font-size:16px; font-weight:normal; color:var(--acc); letter-spacing:3px; text-transform:uppercase; margin-bottom:14px; }
+
+/* ── Connection bar ── */
+#conn {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:10px 14px; background:var(--s1); border:1px solid var(--bd);
+  border-radius:5px; margin-bottom:18px;
+}
+label { color:var(--dim); font-size:11px; }
+select {
+  background:var(--bg); color:var(--tx); border:1px solid var(--bd);
+  padding:5px 10px; border-radius:3px; font-family:inherit; font-size:11px; min-width:180px;
+}
+select:focus { outline:1px solid var(--acc); border-color:var(--acc); }
+.btn {
+  background:var(--s2); color:var(--tx); border:1px solid var(--bd);
+  padding:5px 14px; border-radius:3px; cursor:pointer; font-family:inherit;
+  font-size:11px; letter-spacing:1px; text-transform:uppercase;
+}
+.btn:hover { border-color:var(--acc); color:var(--acc); }
+.btn.primary { background:var(--acc); color:#000; border-color:var(--acc); font-weight:bold; }
+.btn.primary:hover { background:#ff6b1a; }
+.btn.danger { color:#c06060; border-color:#603030; }
+.btn.danger:hover { background:#3a1a1a; }
+#status {
+  font-size:10px; padding:4px 12px; border-radius:12px;
+  background:var(--s2); color:var(--dim); border:1px solid var(--bd); margin-left:auto;
+}
+#status.ok  { background:#0d2e12; color:#4caf50; border-color:#2a6a30; }
+#status.err { background:#2e0d0d; color:#ef5350; border-color:#6a2a2a; }
+
+/* ── Main layout ── */
+#layout { display:flex; gap:18px; align-items:flex-start; }
+
+/* ── Device shell ── */
+#device {
+  background:#141414; border:2px solid #3a3a3a;
+  border-radius:10px; padding:18px; flex-shrink:0;
+}
+.dev-lbl {
+  text-align:center; color:#3a3a3a; font-size:9px;
+  letter-spacing:4px; text-transform:uppercase; margin-bottom:14px;
+}
+
+/* Grid + stop column side by side */
+#gridScene { display:flex; gap:8px; margin-bottom:var(--gap); }
+#padGrid {
+  display:grid;
+  grid-template-columns: repeat(8, var(--pad));
+  gap:var(--gap);
+}
+#stopCol { display:flex; flex-direction:column; gap:var(--gap); }
+
+/* Scene row (8 cols, aligned under grid) */
+#sceneRow {
+  display:grid;
+  grid-template-columns: repeat(8, var(--pad));
+  gap:var(--gap);
+  margin-bottom:14px;
+}
+
+/* Pads */
+.pad, .scene-pad, .stop-pad {
+  width:var(--pad); height:var(--pad);
+  border-radius:5px; border:1px solid #252525;
+  background:#101010; cursor:pointer;
+  display:flex; align-items:center; justify-content:center;
+  font-size:8px; color:#282828; user-select:none;
+  transition:transform .06s, box-shadow .08s;
+  position:relative;
+}
+.pad:hover, .scene-pad:hover, .stop-pad:hover { border-color:#555; z-index:1; }
+.pad.selected { outline:2px solid #fff; outline-offset:1px; z-index:2; }
+.pad.pressed  { transform:scale(0.88); }
+.pad.lit      { box-shadow:0 0 8px 2px rgba(255,255,255,.25); }
+.scene-pad { background:#13131e; border-color:#20203a; color:#2a2a50; }
+.stop-pad  { background:#180f0f; border-color:#2a1515; color:#302020; border-radius:3px; }
+
+/* Faders */
+#faderSection { border-top:1px solid #262626; padding-top:12px; }
+.sec-lbl { color:#3a3a3a; font-size:9px; letter-spacing:3px; text-transform:uppercase; margin-bottom:8px; }
+#faderRow { display:flex; gap:5px; align-items:flex-end; }
+.funit { display:flex; flex-direction:column; align-items:center; gap:3px; }
+.ftrack {
+  width:28px; height:72px; background:#0a0a0a;
+  border:1px solid #2a2a2a; border-radius:3px;
+  position:relative; overflow:hidden;
+}
+.ffill {
+  position:absolute; bottom:0; left:0; right:0;
+  background:var(--acc); transition:height .05s linear;
+}
+.funit.master .ffill { background:var(--acc2); }
+.fval { font-size:8px; color:#484848; text-align:center; width:28px; font-variant-numeric:tabular-nums; }
+.flbl { font-size:8px; color:#303030; text-align:center; }
+.fsep { width:6px; }
+
+/* ── Controls panel ── */
+#controls { display:flex; flex-direction:column; gap:12px; min-width:220px; max-width:250px; }
+.panel { background:var(--s1); border:1px solid var(--bd); border-radius:5px; padding:12px; }
+.ptitle {
+  color:var(--acc); font-size:10px; letter-spacing:1px; text-transform:uppercase;
+  margin-bottom:10px; padding-bottom:6px; border-bottom:1px solid var(--bd);
+}
+
+/* Color section */
+.crow { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+input[type=color] {
+  width:46px; height:46px; border:2px solid var(--bd);
+  border-radius:4px; background:none; cursor:pointer; padding:2px; flex-shrink:0;
+}
+input[type=color]:hover { border-color:var(--acc); }
+.rgbg { display:grid; grid-template-columns:1fr 1fr 1fr; gap:5px; flex:1; }
+.rf label { display:block; font-size:9px; margin-bottom:2px; color:var(--dim); }
+.rf input[type=number] {
+  width:100%; background:var(--bg); color:var(--tx); border:1px solid var(--bd);
+  padding:3px 5px; border-radius:3px; font-family:inherit; font-size:11px;
+}
+.rf input[type=number]:focus { outline:1px solid var(--acc); }
+.palette { display:flex; flex-wrap:wrap; gap:3px; }
+.sw {
+  width:20px; height:20px; border-radius:3px; cursor:pointer;
+  border:1px solid transparent; transition:transform .08s;
+}
+.sw:hover { transform:scale(1.3); border-color:#fff8; }
+.brow { display:flex; gap:5px; margin-top:8px; }
+.brow .btn { flex:1; padding:6px 4px; font-size:10px; }
+
+/* Selection info */
+.sinfo { font-size:11px; color:var(--dim); line-height:1.7; }
+.sinfo .hi { color:var(--acc); }
+.rrow { display:flex; align-items:center; gap:6px; margin:5px 0; font-size:11px; }
+.rrow input { cursor:pointer; accent-color:var(--acc); }
+
+/* Log */
+.log {
+  background:#070707; border:1px solid var(--bd);
+  height:110px; overflow-y:auto; padding:6px 8px;
+  border-radius:3px; font-size:10px; line-height:1.5;
+}
+.log div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.l-non { color:#3a9; }
+.l-nof { color:#3a3a3a; }
+.l-cc  { color:#48f; }
+.l-sx  { color:#f80; }
+.l-err { color:#f44; }
+.log::-webkit-scrollbar { width:4px; }
+.log::-webkit-scrollbar-thumb { background:#333; border-radius:2px; }
+</style>
+</head>
+<body>
+
+<h1>APC Mini MK2 — MIDI Tester</h1>
+
+<div id="conn">
+  <label>OUT</label>
+  <select id="outSel"><option value="">— no output —</option></select>
+  <label>IN</label>
+  <select id="inSel"><option value="">— no input —</option></select>
+  <button class="btn primary" id="connBtn">Connect</button>
+  <div id="status">No MIDI</div>
+</div>
+
+<div id="layout">
+  <div id="device">
+    <div class="dev-lbl">APC Mini MK2</div>
+    <div id="gridScene">
+      <div id="padGrid"></div>
+      <div id="stopCol"></div>
+    </div>
+    <div id="sceneRow"></div>
+    <div id="faderSection">
+      <div class="sec-lbl">Faders</div>
+      <div id="faderRow"></div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div class="panel">
+      <div class="ptitle">Color</div>
+      <div class="crow">
+        <input type="color" id="cpick" value="#ff3300">
+        <div class="rgbg">
+          <div class="rf"><label>R</label><input type="number" id="rV" min="0" max="255" value="255"></div>
+          <div class="rf"><label>G</label><input type="number" id="gV" min="0" max="255" value="51"></div>
+          <div class="rf"><label>B</label><input type="number" id="bV" min="0" max="255" value="0"></div>
+        </div>
+      </div>
+      <div class="palette" id="pal"></div>
+      <div class="brow">
+        <button class="btn primary" id="applyBtn">Apply</button>
+        <button class="btn danger" id="clearSelBtn">Clear sel.</button>
+      </div>
+      <div class="brow">
+        <button class="btn danger" id="clearAllBtn" style="flex:1;padding:6px 4px;font-size:10px">Clear all pads</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="ptitle">Selection</div>
+      <div class="sinfo" id="sinfo">Click a pad to select it</div>
+      <div class="rrow" style="margin-top:8px">
+        <input type="checkbox" id="multiSel" checked>
+        <label for="multiSel">Multi-select</label>
+        <button class="btn" id="clearSelectionBtn" style="padding:2px 8px;font-size:10px;margin-left:auto">Deselect all</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="ptitle">MIDI Color Method</div>
+      <div class="rrow">
+        <input type="radio" name="method" id="mSx" value="sysex" checked>
+        <label for="mSx">SysEx RGB (full 24-bit color)</label>
+      </div>
+      <div class="rrow">
+        <input type="radio" name="method" id="mNote" value="note">
+        <label for="mNote">Note velocity (128-color palette match)</label>
+      </div>
+      <div style="font-size:10px;color:#444;margin-top:6px;line-height:1.6">
+        SysEx (grid pads 0–63 only): F0 47 7F 4F 24 00 08<br>
+        &lt;pad&gt; &lt;pad&gt; &lt;rH&gt;&lt;rL&gt; &lt;gH&gt;&lt;gL&gt; &lt;bH&gt;&lt;bL&gt; F7<br>
+        Note vel: ch6 (0x96), nearest match in 128-color palette
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="ptitle">MIDI Log</div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── APC Mini MK2 constants ──────────────────────────────────────────────────
+// Grid: note = row*8 + col  (row 0 = bottom, row 7 = top)
+const SCENE_NOTES = [100,101,102,103,104,105,106,107]; // top→bottom
+const STOP_NOTES  = [112,113,114,115,116,117,118,119]; // left→right
+const FADER_CC    = [48,49,50,51,52,53,54,55];          // ch 1–8
+const MASTER_CC   = 56;
+
+// Official APC Mini MK2 velocity→color palette (from Communications Protocol v1.0)
+const VEL_PALETTE_HEX = [
+  '#000000','#1E1E1E','#7F7F7F','#FFFFFF','#FF4C4C','#FF0000','#590000','#190000', // 0–7
+  '#FFBD6C','#FF5400','#591D00','#271B00','#FFFF4C','#FFFF00','#595900','#191900', // 8–15
+  '#88FF4C','#54FF00','#1D5900','#142B00','#4CFF4C','#00FF00','#005900','#001900', // 16–23
+  '#4CFF5E','#00FF19','#00590D','#001902','#4CFF88','#00FF55','#00591D','#001F12', // 24–31
+  '#4CFFB7','#00FF99','#005935','#001912','#4CC3FF','#00A9FF','#004152','#001019', // 32–39
+  '#4C88FF','#0055FF','#001D59','#000819','#4C4CFF','#0000FF','#000059','#000019', // 40–47
+  '#874CFF','#5400FF','#190064','#0F0030','#FF4CFF','#FF00FF','#590059','#190019', // 48–55
+  '#FF4C87','#FF0054','#59001D','#220013','#FF1500','#993500','#795100','#436400', // 56–63
+  '#033900','#005735','#00547F','#0000FF','#00454F','#2500CC','#7F7F7F','#202020', // 64–71
+  '#FF0000','#BDFF2D','#AFED06','#64FF09','#108B00','#00FF87','#00A9FF','#002AFF', // 72–79
+  '#3F00FF','#7A00FF','#B21A7D','#402100','#FF4A00','#88E106','#72FF15','#00FF00', // 80–87
+  '#3BFF26','#59FF71','#38FFCC','#5B8AFF','#3151C6','#877FE9','#D31DFF','#FF005D', // 88–95
+  '#FF7F00','#B9B000','#90FF00','#835D07','#392B00','#144C10','#0D5038','#15152A', // 96–103
+  '#16205A','#693C1C','#A8000A','#DE513D','#D86A1C','#FFE126','#9EE12F','#67B50F', // 104–111
+  '#1E1E30','#DCFF6B','#80FFBD','#9A99FF','#8E66FF','#404040','#757575','#E0FFFF', // 112–119
+  '#A00000','#350000','#1AD000','#074200','#B9B000','#3F3100','#B35F00','#4B1502', // 120–127
+];
+const VEL_PALETTE_RGB = VEL_PALETTE_HEX.map(h => {
+  const n = parseInt(h.slice(1), 16);
+  return [(n>>16)&0xFF, (n>>8)&0xFF, n&0xFF];
+});
+
+// Quick-pick palette (a representative subset of the APC palette)
+const PALETTE_HEX = [
+  '#FF0000','#FF5400','#FFFF00','#54FF00','#00FF00','#00FF99',
+  '#00FFFF','#00A9FF','#0000FF','#5400FF','#FF00FF','#FF0054',
+  '#FFFFFF','#7F7F7F','#1E1E1E','#000000','#FFBD6C','#88FF4C',
+  '#4CFF88','#4CC3FF','#4C88FF','#874CFF','#FF4CFF','#FF4C87',
+  '#BDFF2D',
+];
+
+// ── State ───────────────────────────────────────────────────────────────────
+let midiAccess = null, mOut = null, mIn = null;
+const selNotes  = new Set();
+const padColors = new Map();   // note → {r,g,b}
+
+// ── Build UI ─────────────────────────────────────────────────────────────────
+(function buildUI() {
+  const grid    = document.getElementById('padGrid');
+  const stopCol = document.getElementById('stopCol');
+
+  // Rows visual top→bottom: vrow 7..0
+  for (let vrow = 7; vrow >= 0; vrow--) {
+    for (let col = 0; col < 8; col++) {
+      grid.appendChild(mkPad(vrow * 8 + col, 'pad'));
+    }
+    // Stop (clip stop) buttons run down the right side, one per row
+    stopCol.appendChild(mkPad(STOP_NOTES[7 - vrow], 'stop-pad', '■'));
+  }
+
+  // Scene launch buttons run along the bottom, one per column
+  const sceneRow = document.getElementById('sceneRow');
+  SCENE_NOTES.forEach(n => sceneRow.appendChild(mkPad(n, 'scene-pad', '▶')));
+
+  const fr = document.getElementById('faderRow');
+  for (let i = 0; i < 8; i++) fr.appendChild(mkFader(i, `${i+1}`, false));
+  const sep = document.createElement('div'); sep.className = 'fsep'; fr.appendChild(sep);
+  fr.appendChild(mkFader(8, 'M', true));
+
+  const pal = document.getElementById('pal');
+  PALETTE_HEX.forEach(hex => {
+    const sw = document.createElement('div');
+    sw.className = 'sw';
+    sw.style.background = hex;
+    sw.title = hex;
+    sw.addEventListener('click', () => setColor(hexToRgb(hex)));
+    pal.appendChild(sw);
+  });
+})();
+
+function mkPad(note, cls, label) {
+  const el = document.createElement('div');
+  el.className = cls;
+  el.dataset.note = note;
+  el.title = `Note ${note}`;
+  el.textContent = label !== undefined ? label : note;
+  el.addEventListener('click', onPadClick);
+  return el;
+}
+
+function mkFader(idx, label, master) {
+  const unit = document.createElement('div');
+  unit.className = 'funit' + (master ? ' master' : '');
+  unit.innerHTML = `
+    <div class="ftrack"><div class="ffill" id="ff${idx}" style="height:0%"></div></div>
+    <div class="fval"  id="fv${idx}">0</div>
+    <div class="flbl">${label}</div>`;
+  return unit;
+}
+
+// ── MIDI init ─────────────────────────────────────────────────────────────────
+async function initMidi() {
+  try {
+    midiAccess = await navigator.requestMIDIAccess({ sysex: true });
+    midiAccess.onstatechange = refreshSelectors;
+    refreshSelectors();
+    log('MIDI access granted', 'sx');
+    setStatus('Select device and click Connect', '');
+  } catch(e) {
+    log(`MIDI denied: ${e.message}`, 'err');
+    setStatus('MIDI access denied', 'err');
+  }
+}
+
+function refreshSelectors() {
+  if (!midiAccess) return;
+  const os = document.getElementById('outSel');
+  const is = document.getElementById('inSel');
+  const pO = os.value, pI = is.value;
+
+  os.innerHTML = '<option value="">— no output —</option>';
+  is.innerHTML = '<option value="">— no input —</option>';
+
+  for (const [id, p] of midiAccess.outputs)
+    os.appendChild(new Option(p.name + (p.name.toLowerCase().includes('apc') ? ' ★' : ''), id));
+  for (const [id, p] of midiAccess.inputs)
+    is.appendChild(new Option(p.name + (p.name.toLowerCase().includes('apc') ? ' ★' : ''), id));
+
+  os.value = pO; is.value = pI;
+  if (!pO && !pI) autoSelect();
+}
+
+function autoSelect() {
+  for (const o of document.getElementById('outSel').options)
+    if (o.text.toLowerCase().includes('apc')) { document.getElementById('outSel').value = o.value; break; }
+  for (const o of document.getElementById('inSel').options)
+    if (o.text.toLowerCase().includes('apc')) { document.getElementById('inSel').value = o.value; break; }
+}
+
+function connect() {
+  if (mIn) mIn.onmidimessage = null;
+  const oid = document.getElementById('outSel').value;
+  const iid = document.getElementById('inSel').value;
+  mOut = oid ? midiAccess.outputs.get(oid) : null;
+  mIn  = iid ? midiAccess.inputs.get(iid)  : null;
+  if (mIn) mIn.onmidimessage = onMsg;
+
+  if (mOut || mIn) {
+    setStatus(`${mOut ? mOut.name : '–'} / ${mIn ? mIn.name : '–'}`, 'ok');
+    log(`Connected OUT:${mOut?.name ?? '–'}  IN:${mIn?.name ?? '–'}`, 'sx');
+    if (mOut) {
+      // Introduction SysEx — required to initialise the device before sending LED commands
+      mOut.send([0xF0, 0x47, 0x7F, 0x4F, 0x60, 0x00, 0x04, 0x00, 0x00, 0x01, 0x00, 0xF7]);
+      log('Sent introduction SysEx', 'sx');
+    }
+  } else {
+    setStatus('Not connected', '');
+  }
+}
+
+// ── MIDI input ─────────────────────────────────────────────────────────────────
+function onMsg({ data }) {
+  const st = data[0], d1 = data[1], d2 = data[2];
+  const type = st & 0xF0, ch = (st & 0x0F) + 1;
+
+  if (type === 0x90 && d2 > 0) {
+    log(`Note On  ch${ch}  n${d1}  v${d2}`, 'non');
+    flashPad(d1);
+  } else if (type === 0x80 || (type === 0x90 && d2 === 0)) {
+    log(`Note Off ch${ch}  n${d1}`, 'nof');
+  } else if (type === 0xB0) {
+    log(`CC       ch${ch}  cc${d1}  v${d2}`, 'cc');
+    updateFader(d1, d2);
+  } else if (st === 0xF0) {
+    log(`SysEx (${data.length}b)`, 'sx');
+  }
+}
+
+function flashPad(note) {
+  const el = document.querySelector(`[data-note="${note}"]`);
+  if (!el) return;
+  el.classList.add('lit');
+  setTimeout(() => el.classList.remove('lit'), 180);
+}
+
+function updateFader(cc, val) {
+  let idx = -1;
+  if (cc >= FADER_CC[0] && cc <= FADER_CC[7]) idx = cc - FADER_CC[0];
+  else if (cc === MASTER_CC) idx = 8;
+  if (idx === -1) return;
+  const pct = (val / 127) * 100;
+  const ff = document.getElementById(`ff${idx}`);
+  const fv = document.getElementById(`fv${idx}`);
+  if (ff) ff.style.height = pct + '%';
+  if (fv) fv.textContent = val;
+}
+
+// ── Pad click ─────────────────────────────────────────────────────────────────
+function onPadClick(e) {
+  const note  = +e.currentTarget.dataset.note;
+  const multi = document.getElementById('multiSel').checked || e.shiftKey;
+
+  if (!multi) {
+    selNotes.forEach(n => padEl(n)?.classList.remove('selected'));
+    selNotes.clear();
+  }
+
+  if (selNotes.has(note)) {
+    selNotes.delete(note);
+    e.currentTarget.classList.remove('selected');
+  } else {
+    selNotes.add(note);
+    e.currentTarget.classList.add('selected');
+  }
+  updateSelInfo();
+}
+
+function padEl(note) { return document.querySelector(`[data-note="${note}"]`); }
+
+function updateSelInfo() {
+  const el = document.getElementById('sinfo');
+  if (!selNotes.size) { el.innerHTML = 'Click a pad to select it'; return; }
+  const sorted = [...selNotes].sort((a,b) => a-b);
+  el.innerHTML =
+    `<span class="hi">${selNotes.size} pad${selNotes.size>1?'s':''} selected</span><br>` +
+    `Notes: ${sorted.join(', ')}<br>` +
+    sorted.map(n => {
+      const c = padColors.get(n);
+      return c ? `<span style="color:rgb(${c.r},${c.g},${c.b})">■</span>` : '□';
+    }).join(' ');
+}
+
+// ── Color helpers ─────────────────────────────────────────────────────────────
+function getColor() {
+  return {
+    r: clamp(+document.getElementById('rV').value, 0, 255),
+    g: clamp(+document.getElementById('gV').value, 0, 255),
+    b: clamp(+document.getElementById('bV').value, 0, 255),
+  };
+}
+
+function setColor({ r, g, b }) {
+  document.getElementById('rV').value = r;
+  document.getElementById('gV').value = g;
+  document.getElementById('bV').value = b;
+  document.getElementById('cpick').value = rgbToHex(r, g, b);
+}
+
+function syncHex() {
+  const { r, g, b } = getColor();
+  document.getElementById('cpick').value = rgbToHex(r, g, b);
+}
+
+// ── Apply / clear ─────────────────────────────────────────────────────────────
+function applyColor() {
+  if (!mOut) { log('No MIDI output — connect first', 'err'); return; }
+  if (!selNotes.size) { log('No pads selected', 'err'); return; }
+  const { r, g, b } = getColor();
+  const method = document.querySelector('input[name=method]:checked').value;
+  selNotes.forEach(note => {
+    sendColor(note, r, g, b, method);
+    padColors.set(note, { r, g, b });
+    const el = padEl(note);
+    if (el) {
+      el.style.background  = `rgb(${r},${g},${b})`;
+      el.style.color       = (r*0.3 + g*0.6 + b*0.1) > 90 ? '#0008' : '#fff9';
+      el.style.borderColor = `rgb(${Math.min(r+40,255)},${Math.min(g+40,255)},${Math.min(b+40,255)})`;
+    }
+  });
+}
+
+function clearSel() {
+  if (!mOut) return;
+  selNotes.forEach(note => {
+    mOut.send([0x90, note, 0]);
+    padColors.delete(note);
+    const el = padEl(note);
+    if (el) { el.style.background = el.style.color = el.style.borderColor = ''; }
+  });
+  log(`Cleared ${selNotes.size} pad(s)`, 'nof');
+}
+
+function clearAll() {
+  if (!mOut) { log('No MIDI output — connect first', 'err'); return; }
+  for (let n = 0; n < 64; n++) mOut.send([0x90, n, 0]);
+  STOP_NOTES.forEach(n  => mOut.send([0x90, n, 0]));
+  SCENE_NOTES.forEach(n => mOut.send([0x90, n, 0]));
+  padColors.clear();
+  document.querySelectorAll('.pad, .scene-pad, .stop-pad').forEach(el => {
+    el.style.background = el.style.color = el.style.borderColor = '';
+  });
+  log('All pads cleared', 'nof');
+}
+
+function deselectAll() {
+  selNotes.forEach(n => padEl(n)?.classList.remove('selected'));
+  selNotes.clear();
+  updateSelInfo();
+}
+
+// ── MIDI send ─────────────────────────────────────────────────────────────────
+function closestVelocity(r, g, b) {
+  let minDist = Infinity, bestVel = 1;
+  VEL_PALETTE_RGB.forEach(([pr, pg, pb], vel) => {
+    if (vel === 0) return;
+    const d = (r-pr)**2 * 0.299 + (g-pg)**2 * 0.587 + (b-pb)**2 * 0.114;
+    if (d < minDist) { minDist = d; bestVel = vel; }
+  });
+  return bestVel;
+}
+
+function sendColor(note, r, g, b, method) {
+  if (method === 'sysex' && note <= 63) {
+    // Official SysEx format: F0 47 7F 4F 24 <lenH> <lenL> <startPad> <endPad>
+    //   <rH> <rL> <gH> <gL> <bH> <bL> F7
+    // Each 8-bit colour split into MSB (bit7) + LSB (bits 0-6). 8 data bytes total.
+    mOut.send([0xF0, 0x47, 0x7F, 0x4F, 0x24, 0x00, 0x08,
+               note, note,
+               r >> 7, r & 0x7F,
+               g >> 7, g & 0x7F,
+               b >> 7, b & 0x7F,
+               0xF7]);
+    log(`SysEx → n${note} rgb(${r},${g},${b})`, 'sx');
+  } else {
+    // Note On on MIDI channel 6 (0x96) = 100% brightness solid.
+    // Velocity selects from the 128-color APC palette.
+    const vel = closestVelocity(r, g, b);
+    mOut.send([0x96, note, vel]);
+    log(`Note On ch6 n${note} vel:${vel} ${VEL_PALETTE_HEX[vel]}`, 'non');
+  }
+}
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function hexToRgb(hex) {
+  const n = parseInt(hex.replace('#',''), 16);
+  return { r:(n>>16)&0xFF, g:(n>>8)&0xFF, b:n&0xFF };
+}
+function rgbToHex(r,g,b) {
+  return '#'+[r,g,b].map(v=>clamp(v,0,255).toString(16).padStart(2,'0')).join('');
+}
+
+function setStatus(msg, cls) {
+  const el = document.getElementById('status');
+  el.textContent = msg; el.className = cls;
+}
+
+const LOG_MAX = 150;
+function log(msg, cls) {
+  const el = document.getElementById('log');
+  const row = document.createElement('div');
+  row.className = 'l-' + (cls || 'sx');
+  row.textContent = new Date().toTimeString().slice(0,8) + ' ' + msg;
+  el.appendChild(row);
+  while (el.children.length > LOG_MAX) el.firstChild.remove();
+  el.scrollTop = el.scrollHeight;
+}
+
+// ── Wire events ───────────────────────────────────────────────────────────────
+document.getElementById('connBtn').addEventListener('click', connect);
+document.getElementById('applyBtn').addEventListener('click', applyColor);
+document.getElementById('clearSelBtn').addEventListener('click', clearSel);
+document.getElementById('clearAllBtn').addEventListener('click', clearAll);
+document.getElementById('clearSelectionBtn').addEventListener('click', deselectAll);
+document.getElementById('cpick').addEventListener('input', e => setColor(hexToRgb(e.target.value)));
+['rV','gV','bV'].forEach(id => document.getElementById(id).addEventListener('input', syncHex));
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+if (navigator.requestMIDIAccess) {
+  initMidi();
+} else {
+  setStatus('Web MIDI not supported — use Chrome or Edge', 'err');
+  log('Web MIDI API unavailable. Please open in Chrome or Edge.', 'err');
+}
+</script>
+</body>
+</html>
